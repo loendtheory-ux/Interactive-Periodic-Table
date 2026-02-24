@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Periodic Table</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', sans-serif; background: linear-gradient(135deg,#1e1b4b,#581c87,#4c1d95); min-height: 100vh; color: #fff; overflow: hidden; }
+#app { display: flex; height: 100vh; padding: 12px; gap: 12px; }
+#left { flex: 1; overflow-y: auto; }
+#right { width: 300px; flex-shrink: 0; overflow-y: auto; }
+#right::-webkit-scrollbar { width: 8px; }
+#right::-webkit-scrollbar-thumb { background: rgba(168,85,247,.6); border-radius: 4px; }
+h1 { text-align: center; font-size: 1.4rem; font-weight: 900; margin-bottom: 10px;
+  background: linear-gradient(90deg,#22d3ee,#ec4899,#a855f7);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.btns { display: flex; gap: 8px; justify-content: center; margin-bottom: 10px; flex-wrap: wrap; }
+.btn { padding: 7px 14px; border-radius: 10px; font-weight: 700; font-size: .78rem; cursor: pointer; border: 2px solid; transition: all .2s; }
+.btn-single { background: linear-gradient(to right,#06b6d4,#3b82f6); color:#fff; border-color:#06b6d4; }
+.btn-trend  { background: linear-gradient(to right,#22c55e,#10b981); color:#fff; border-color:#22c55e; }
+.btn-bond   { background: linear-gradient(to right,#f97316,#ef4444); color:#fff; border-color:#f97316; }
+.btn-home   { background: linear-gradient(to right,#a855f7,#ec4899); color:#fff; border-color:#a855f7; }
+.btn-off    { background: rgba(30,27,75,.8); color:#aaa; }
+.btn-off.btn-single { border-color:#06b6d4; color:#06b6d4; }
+.btn-off.btn-trend  { border-color:#22c55e; color:#22c55e; }
+.btn-off.btn-bond   { border-color:#f97316; color:#f97316; }
+/* Grid */
+#grid-wrap { margin-bottom: 6px; }
+.pt-grid { display: grid; grid-template-columns: repeat(18,1fr); gap: 2px; }
+.group-header { font-size: 7px; text-align: center; color: rgba(255,255,255,.6); padding: 1px 0; }
+.el { cursor: pointer; border-radius: 5px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: 2px 1px; aspect-ratio: 1; transition: transform .15s, box-shadow .15s;
+  font-family: 'Segoe UI', sans-serif; }
+.el:hover { transform: scale(1.15); z-index: 10; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+.el.selected { outline: 3px solid #facc15; transform: scale(1.12); z-index: 15; box-shadow: 0 0 12px #facc15; }
+.el .num   { font-size: 7px; font-weight: 700; opacity: .75; }
+.el .sym   { font-size: 12px; font-weight: 900; line-height: 1; }
+.el .name  { font-size: 6px; font-weight: 600; text-align: center; line-height: 1.1; }
+.el .mass  { font-size: 6px; opacity: .65; }
+.el-empty  { aspect-ratio: 1; }
+/* category colors */
+.cat-alkali    { background: #f87171; }
+.cat-alkaline  { background: #fb923c; }
+.cat-transition{ background: #facc15; }
+.cat-metal     { background: #93c5fd; }
+.cat-metalloid { background: #2dd4bf; }
+.cat-nonmetal  { background: #4ade80; }
+.cat-halogen   { background: #c084fc; }
+.cat-noble     { background: #f9a8d4; }
+.cat-lanthanide{ background: #a5b4fc; }
+.cat-actinide  { background: #fda4af; }
+.cat-alkali .sym,.cat-alkaline .sym,.cat-transition .sym,
+.cat-metal .sym,.cat-metalloid .sym,.cat-nonmetal .sym,
+.cat-halogen .sym,.cat-noble .sym,.cat-lanthanide .sym,.cat-actinide .sym { color:#1e1b4b; }
+.el .num,.el .name,.el .mass { color:#1e1b4b; }
+/* f-block labels */
+.f-label { font-size: 7px; font-weight: 700; color:#ddd; margin-bottom: 3px; margin-top: 6px; }
+/* Info Panel */
+.panel { background: rgba(255,255,255,.08); border-radius: 14px; padding: 14px; margin-bottom: 10px; backdrop-filter: blur(8px); }
+.panel h2 { font-size: 1.1rem; font-weight: 900; margin-bottom: 4px; }
+.panel h3 { font-size: .85rem; font-weight: 700; margin-bottom: 6px; }
+.panel p  { font-size: .75rem; margin-bottom: 3px; line-height: 1.4; }
+.hero { background: linear-gradient(135deg,#3b82f6,#8b5cf6,#ec4899); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+.hero .sym-big { font-size: 2.5rem; font-weight: 900; line-height: 1; }
+.hero .name-big { font-size: 1.2rem; font-weight: 700; }
+.tag { display: inline-block; background: rgba(255,255,255,.18); border-radius: 6px; padding: 2px 7px; font-size: .7rem; margin: 2px; }
+.fact { background: rgba(255,255,255,.1); border-radius: 8px; padding: 6px 9px; font-size: .73rem; margin-bottom: 5px; }
+/* bohr */
+#bohr-canvas { display: block; margin: 0 auto; }
+/* bond colors */
+.bond-ionic    { background: linear-gradient(135deg,#ef4444,#f97316); }
+.bond-polar    { background: linear-gradient(135deg,#8b5cf6,#3b82f6); }
+.bond-nonpolar { background: linear-gradient(135deg,#22c55e,#10b981); }
+.row-data { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; }
+.row-data .item { background: rgba(255,255,255,.1); border-radius: 8px; padding: 5px 7px; font-size: .68rem; }
+.row-data .item strong { display: block; font-size: .7rem; }
+.mode-hint { background: rgba(255,255,255,.1); border-radius: 12px; padding: 10px 14px; font-size: .75rem; margin-bottom: 8px; }
+.legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.legend-item { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.1); border-radius: 7px; padding: 4px 7px; font-size: .7rem; font-weight: 600; }
+.legend-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="left">
+    <h1>⚛️ Interactive Periodic Table ⚛️</h1>
+    <div class="btns">
+      <button class="btn btn-single" id="btn-single" onclick="setMode('single')">🔬 Single Element</button>
+      <button class="btn btn-trend btn-off" id="btn-trend" onclick="setMode('trend')">📈 Trend Analysis</button>
+      <button class="btn btn-bond btn-off" id="btn-bond" onclick="setMode('bonding')">🔗 Bonding</button>
+      <button class="btn btn-home" onclick="clearSel()">🏠 Home</button>
+    </div>
+    <div id="mode-bar" class="mode-hint" style="text-align:center">Click any element to explore! 🔬</div>
+    <div id="grid-wrap"></div>
+  </div>
+  <div id="right"><div id="info"></div></div>
+</div>
+
+<script>
+// ─── ELEMENT DATA ───────────────────────────────────────────────────────────
+const E = {
+1:{s:'H',n:'Hydrogen',z:1,m:1.008,g:1,p:1,c:'nonmetal',ox:[+1,-1],cfg:'1s¹',sh:[1],ff:['Most abundant element in universe','Fuel for stars','Lightest element']},
+2:{s:'He',n:'Helium',z:2,m:4.003,g:18,p:1,c:'noble',ox:[0],cfg:'1s²',sh:[2],ff:['Makes your voice squeaky','Second most abundant','Never solidifies']},
+3:{s:'Li',n:'Lithium',z:3,m:6.941,g:1,p:2,c:'alkali',ox:[+1],cfg:'[He]2s¹',sh:[2,1],ff:['Lightest metal','Used in batteries','Treats bipolar disorder']},
+4:{s:'Be',n:'Beryllium',z:4,m:9.012,g:2,p:2,c:'alkaline',ox:[+2],cfg:'[He]2s²',sh:[2,2],ff:['Found in emeralds','Very strong and light','Used in spacecraft']},
+5:{s:'B',n:'Boron',z:5,m:10.81,g:13,p:2,c:'metalloid',ox:[+3],cfg:'[He]2s²2p¹',sh:[2,3],ff:['Essential for plants','Makes heat-resistant glass','Named after borax']},
+6:{s:'C',n:'Carbon',z:6,m:12.01,g:14,p:2,c:'nonmetal',ox:[+4,-4,+2],cfg:'[He]2s²2p²',sh:[2,4],ff:['Basis of all life','Forms diamonds and graphite','In every organic compound']},
+7:{s:'N',n:'Nitrogen',z:7,m:14.01,g:15,p:2,c:'nonmetal',ox:[-3,+3,+5],cfg:'[He]2s²2p³',sh:[2,5],ff:['78% of air','Makes proteins and DNA','Liquid N₂ is super cold']},
+8:{s:'O',n:'Oxygen',z:8,m:16.00,g:16,p:2,c:'nonmetal',ox:[-2],cfg:'[He]2s²2p⁴',sh:[2,6],ff:['Essential for breathing','21% of air','Makes water with H']},
+9:{s:'F',n:'Fluorine',z:9,m:19.00,g:17,p:2,c:'halogen',ox:[-1],cfg:'[He]2s²2p⁵',sh:[2,7],ff:['Most reactive element','In toothpaste','Most electronegative']},
+10:{s:'Ne',n:'Neon',z:10,m:20.18,g:18,p:2,c:'noble',ox:[0],cfg:'[He]2s²2p⁶',sh:[2,8],ff:['Makes bright signs','Glows reddish-orange','Inert and unreactive']},
+11:{s:'Na',n:'Sodium',z:11,m:22.99,g:1,p:3,c:'alkali',ox:[+1],cfg:'[Ne]3s¹',sh:[2,8,1],ff:['Table salt ingredient','Explodes in water','Essential for nerves']},
+12:{s:'Mg',n:'Magnesium',z:12,m:24.31,g:2,p:3,c:'alkaline',ox:[+2],cfg:'[Ne]3s²',sh:[2,8,2],ff:['Burns with white flame','In chlorophyll','Lightweight metal']},
+13:{s:'Al',n:'Aluminum',z:13,m:26.98,g:13,p:3,c:'metal',ox:[+3],cfg:'[Ne]3s²3p¹',sh:[2,8,3],ff:['Most abundant metal in crust','In soda cans','Resists corrosion']},
+14:{s:'Si',n:'Silicon',z:14,m:28.09,g:14,p:3,c:'metalloid',ox:[+4,-4],cfg:'[Ne]3s²3p²',sh:[2,8,4],ff:['In computer chips','2nd most abundant in crust','Makes glass']},
+15:{s:'P',n:'Phosphorus',z:15,m:30.97,g:15,p:3,c:'nonmetal',ox:[-3,+3,+5],cfg:'[Ne]3s²3p³',sh:[2,8,5],ff:['White phosphorus glows','In DNA and bones','In matches']},
+16:{s:'S',n:'Sulfur',z:16,m:32.07,g:16,p:3,c:'nonmetal',ox:[-2,+4,+6],cfg:'[Ne]3s²3p⁴',sh:[2,8,6],ff:['Smells like rotten eggs','Yellow solid','In gunpowder']},
+17:{s:'Cl',n:'Chlorine',z:17,m:35.45,g:17,p:3,c:'halogen',ox:[-1,+1,+5,+7],cfg:'[Ne]3s²3p⁵',sh:[2,8,7],ff:['Toxic green gas','Kills bacteria in pools','Table salt ingredient']},
+18:{s:'Ar',n:'Argon',z:18,m:39.95,g:18,p:3,c:'noble',ox:[0],cfg:'[Ne]3s²3p⁶',sh:[2,8,8],ff:['1% of air','In light bulbs','Completely inert']},
+19:{s:'K',n:'Potassium',z:19,m:39.10,g:1,p:4,c:'alkali',ox:[+1],cfg:'[Ar]4s¹',sh:[2,8,8,1],ff:['In bananas','Essential for muscles','Burns purple']},
+20:{s:'Ca',n:'Calcium',z:20,m:40.08,g:2,p:4,c:'alkaline',ox:[+2],cfg:'[Ar]4s²',sh:[2,8,8,2],ff:['Builds bones and teeth','In milk','Makes limestone']},
+21:{s:'Sc',n:'Scandium',z:21,m:44.96,g:3,p:4,c:'transition',ox:[+3],cfg:'[Ar]3d¹4s²',sh:[2,8,9,2],ff:['Rare earth element','In aerospace alloys','Named after Scandinavia']},
+22:{s:'Ti',n:'Titanium',z:22,m:47.87,g:4,p:4,c:'transition',ox:[+4,+3,+2],cfg:'[Ar]3d²4s²',sh:[2,8,10,2],ff:['Strong as steel','Used in implants','Resistant to corrosion']},
+23:{s:'V',n:'Vanadium',z:23,m:50.94,g:5,p:4,c:'transition',ox:[+5,+4,+3,+2],cfg:'[Ar]3d³4s²',sh:[2,8,11,2],ff:['Strengthens steel','Named after goddess Vanadis','Forms colorful compounds']},
+24:{s:'Cr',n:'Chromium',z:24,m:52.00,g:6,p:4,c:'transition',ox:[+3,+6,+2],cfg:'[Ar]3d⁵4s¹',sh:[2,8,13,1],ff:['Makes stainless steel','Chrome plating','Very hard metal']},
+25:{s:'Mn',n:'Manganese',z:25,m:54.94,g:7,p:4,c:'transition',ox:[+2,+4,+7],cfg:'[Ar]3d⁵4s²',sh:[2,8,13,2],ff:['In steel production','Purple in compounds','Essential nutrient']},
+26:{s:'Fe',n:'Iron',z:26,m:55.85,g:8,p:4,c:'transition',ox:[+2,+3],cfg:'[Ar]3d⁶4s²',sh:[2,8,14,2],ff:['In hemoglobin','Most common metal','Rusts easily']},
+27:{s:'Co',n:'Cobalt',z:27,m:58.93,g:9,p:4,c:'transition',ox:[+2,+3],cfg:'[Ar]3d⁷4s²',sh:[2,8,15,2],ff:['Makes blue glass','In batteries','Magnetic metal']},
+28:{s:'Ni',n:'Nickel',z:28,m:58.69,g:10,p:4,c:'transition',ox:[+2,+3],cfg:'[Ar]3d⁸4s²',sh:[2,8,16,2],ff:['In US nickels','Corrosion resistant','Used in coins']},
+29:{s:'Cu',n:'Copper',z:29,m:63.55,g:11,p:4,c:'transition',ox:[+1,+2],cfg:'[Ar]3d¹⁰4s¹',sh:[2,8,18,1],ff:['Reddish metal','In pennies and wires','Kills bacteria']},
+30:{s:'Zn',n:'Zinc',z:30,m:65.38,g:12,p:4,c:'transition',ox:[+2],cfg:'[Ar]3d¹⁰4s²',sh:[2,8,18,2],ff:['Protects iron from rust','Essential mineral','In brass']},
+31:{s:'Ga',n:'Gallium',z:31,m:69.72,g:13,p:4,c:'metal',ox:[+3],cfg:'[Ar]3d¹⁰4s²4p¹',sh:[2,8,18,3],ff:['Melts in your hand','In semiconductors','Liquid near room temp']},
+32:{s:'Ge',n:'Germanium',z:32,m:72.63,g:14,p:4,c:'metalloid',ox:[+4,+2],cfg:'[Ar]3d¹⁰4s²4p²',sh:[2,8,18,4],ff:['In fiber optics','Semiconductor','Named after Germany']},
+33:{s:'As',n:'Arsenic',z:33,m:74.92,g:15,p:4,c:'metalloid',ox:[-3,+3,+5],cfg:'[Ar]3d¹⁰4s²4p³',sh:[2,8,18,5],ff:['Poisonous element','In pesticides','Medieval poison']},
+34:{s:'Se',n:'Selenium',z:34,m:78.97,g:16,p:4,c:'nonmetal',ox:[-2,+4,+6],cfg:'[Ar]3d¹⁰4s²4p⁴',sh:[2,8,18,6],ff:['Essential nutrient','In photocopiers','Toxic in large amounts']},
+35:{s:'Br',n:'Bromine',z:35,m:79.90,g:17,p:4,c:'halogen',ox:[-1,+1,+5],cfg:'[Ar]3d¹⁰4s²4p⁵',sh:[2,8,18,7],ff:['Only liquid nonmetal','Reddish-brown','Used in photography']},
+36:{s:'Kr',n:'Krypton',z:36,m:83.80,g:18,p:4,c:'noble',ox:[0],cfg:'[Ar]3d¹⁰4s²4p⁶',sh:[2,8,18,8],ff:['Named Greek for hidden','In lasers','Can form some compounds']},
+37:{s:'Rb',n:'Rubidium',z:37,m:85.47,g:1,p:5,c:'alkali',ox:[+1],cfg:'[Kr]5s¹',sh:[2,8,18,8,1],ff:['Very reactive','Burns red-violet','In atomic clocks']},
+38:{s:'Sr',n:'Strontium',z:38,m:87.62,g:2,p:5,c:'alkaline',ox:[+2],cfg:'[Kr]5s²',sh:[2,8,18,8,2],ff:['Red fireworks','In glow sticks','Named after Strontian']},
+39:{s:'Y',n:'Yttrium',z:39,m:88.91,g:3,p:5,c:'transition',ox:[+3],cfg:'[Kr]4d¹5s²',sh:[2,8,18,9,2],ff:['In LEDs','Rare earth element','Named after Ytterby']},
+40:{s:'Zr',n:'Zirconium',z:40,m:91.22,g:4,p:5,c:'transition',ox:[+4],cfg:'[Kr]4d²5s²',sh:[2,8,18,10,2],ff:['Diamond substitute','Used in nuclear reactors','Very corrosion resistant']},
+41:{s:'Nb',n:'Niobium',z:41,m:92.91,g:5,p:5,c:'transition',ox:[+5,+3],cfg:'[Kr]4d⁴5s¹',sh:[2,8,18,12,1],ff:['In superconductors','High melting point','Named after Niobe']},
+42:{s:'Mo',n:'Molybdenum',z:42,m:95.95,g:6,p:5,c:'transition',ox:[+6,+4,+3],cfg:'[Kr]4d⁵5s¹',sh:[2,8,18,13,1],ff:['Strengthens steel','High melting point','In enzymes']},
+43:{s:'Tc',n:'Technetium',z:43,m:98,g:7,p:5,c:'transition',ox:[+7,+4],cfg:'[Kr]4d⁵5s²',sh:[2,8,18,13,2],ff:['First artificial element','Radioactive','Medical imaging']},
+44:{s:'Ru',n:'Ruthenium',z:44,m:101.1,g:8,p:5,c:'transition',ox:[+3,+4],cfg:'[Kr]4d⁷5s¹',sh:[2,8,18,15,1],ff:['Hardens platinum','In chip resistors','Named after Russia']},
+45:{s:'Rh',n:'Rhodium',z:45,m:102.9,g:9,p:5,c:'transition',ox:[+3],cfg:'[Kr]4d⁸5s¹',sh:[2,8,18,16,1],ff:['Most expensive metal','In catalytic converters','Highly reflective']},
+46:{s:'Pd',n:'Palladium',z:46,m:106.4,g:10,p:5,c:'transition',ox:[+2,+4],cfg:'[Kr]4d¹⁰',sh:[2,8,18,18],ff:['Absorbs hydrogen','In jewelry','Catalytic converters']},
+47:{s:'Ag',n:'Silver',z:47,m:107.9,g:11,p:5,c:'transition',ox:[+1],cfg:'[Kr]4d¹⁰5s¹',sh:[2,8,18,18,1],ff:['Best electrical conductor','Antibacterial','In jewelry']},
+48:{s:'Cd',n:'Cadmium',z:48,m:112.4,g:12,p:5,c:'transition',ox:[+2],cfg:'[Kr]4d¹⁰5s²',sh:[2,8,18,18,2],ff:['Toxic metal','In Ni-Cd batteries','Yellow pigment']},
+49:{s:'In',n:'Indium',z:49,m:114.8,g:13,p:5,c:'metal',ox:[+3],cfg:'[Kr]4d¹⁰5s²5p¹',sh:[2,8,18,18,3],ff:['Very soft metal','In touchscreens','Sticks to glass']},
+50:{s:'Sn',n:'Tin',z:50,m:118.7,g:14,p:5,c:'metal',ox:[+4,+2],cfg:'[Kr]4d¹⁰5s²5p²',sh:[2,8,18,18,4],ff:['In solder','Bronze ingredient','Tin cans']},
+51:{s:'Sb',n:'Antimony',z:51,m:121.8,g:15,p:5,c:'metalloid',ox:[-3,+3,+5],cfg:'[Kr]4d¹⁰5s²5p³',sh:[2,8,18,18,5],ff:['Fire retardant','Ancient cosmetic','Brittle metalloid']},
+52:{s:'Te',n:'Tellurium',z:52,m:127.6,g:16,p:5,c:'metalloid',ox:[-2,+4,+6],cfg:'[Kr]4d¹⁰5s²5p⁴',sh:[2,8,18,18,6],ff:['In solar cells','Garlic breath side effect','Semiconductor']},
+53:{s:'I',n:'Iodine',z:53,m:126.9,g:17,p:5,c:'halogen',ox:[-1,+1,+5,+7],cfg:'[Kr]4d¹⁰5s²5p⁵',sh:[2,8,18,18,7],ff:['Purple vapor','Thyroid essential','In disinfectants']},
+54:{s:'Xe',n:'Xenon',z:54,m:131.3,g:18,p:5,c:'noble',ox:[0],cfg:'[Kr]4d¹⁰5s²5p⁶',sh:[2,8,18,18,8],ff:['In camera flashes','Blue glow','Can form compounds']},
+55:{s:'Cs',n:'Cesium',z:55,m:132.9,g:1,p:6,c:'alkali',ox:[+1],cfg:'[Xe]6s¹',sh:[2,8,18,18,8,1],ff:['Most reactive metal','In atomic clocks','Melts in hand']},
+56:{s:'Ba',n:'Barium',z:56,m:137.3,g:2,p:6,c:'alkaline',ox:[+2],cfg:'[Xe]6s²',sh:[2,8,18,18,8,2],ff:['Green fireworks','X-ray contrast agent','Named from heavy']},
+57:{s:'La',n:'Lanthanum',z:57,m:138.9,g:3,p:6,c:'lanthanide',ox:[+3],cfg:'[Xe]5d¹6s²',sh:[2,8,18,18,9,2],ff:['In camera lenses','First lanthanide','Named from Greek']},
+72:{s:'Hf',n:'Hafnium',z:72,m:178.5,g:4,p:6,c:'transition',ox:[+4],cfg:'[Xe]4f¹⁴5d²6s²',sh:[2,8,18,32,10,2],ff:['In microchips','Nuclear reactors','Very high melting point']},
+73:{s:'Ta',n:'Tantalum',z:73,m:180.9,g:5,p:6,c:'transition',ox:[+5],cfg:'[Xe]4f¹⁴5d³6s²',sh:[2,8,18,32,11,2],ff:['In capacitors','Surgical implants','Very corrosion resistant']},
+74:{s:'W',n:'Tungsten',z:74,m:183.8,g:6,p:6,c:'transition',ox:[+6,+4],cfg:'[Xe]4f¹⁴5d⁴6s²',sh:[2,8,18,32,12,2],ff:['Highest melting point','In lightbulb filaments','Very dense']},
+75:{s:'Re',n:'Rhenium',z:75,m:186.2,g:7,p:6,c:'transition',ox:[+7,+4],cfg:'[Xe]4f¹⁴5d⁵6s²',sh:[2,8,18,32,13,2],ff:['3rd highest melting point','In jet engines','Very rare']},
+76:{s:'Os',n:'Osmium',z:76,m:190.2,g:8,p:6,c:'transition',ox:[+4,+3],cfg:'[Xe]4f¹⁴5d⁶6s²',sh:[2,8,18,32,14,2],ff:['Densest element','Blue-gray metal','In pen tips']},
+77:{s:'Ir',n:'Iridium',z:77,m:192.2,g:9,p:6,c:'transition',ox:[+4,+3],cfg:'[Xe]4f¹⁴5d⁷6s²',sh:[2,8,18,32,15,2],ff:['Second densest','K-Pg boundary marker','Very corrosion resistant']},
+78:{s:'Pt',n:'Platinum',z:78,m:195.1,g:10,p:6,c:'transition',ox:[+4,+2],cfg:'[Xe]4f¹⁴5d⁹6s¹',sh:[2,8,18,32,17,1],ff:['Precious metal','Catalytic converters','In jewelry']},
+79:{s:'Au',n:'Gold',z:79,m:197.0,g:11,p:6,c:'transition',ox:[+3,+1],cfg:'[Xe]4f¹⁴5d¹⁰6s¹',sh:[2,8,18,32,18,1],ff:['Never tarnishes','Very malleable','In electronics']},
+80:{s:'Hg',n:'Mercury',z:80,m:200.6,g:12,p:6,c:'transition',ox:[+2,+1],cfg:'[Xe]4f¹⁴5d¹⁰6s²',sh:[2,8,18,32,18,2],ff:['Only liquid metal','In thermometers','Toxic']},
+81:{s:'Tl',n:'Thallium',z:81,m:204.4,g:13,p:6,c:'metal',ox:[+3,+1],cfg:'[Xe]4f¹⁴5d¹⁰6s²6p¹',sh:[2,8,18,32,18,3],ff:['Very toxic','Rat poison','Green spectral line']},
+82:{s:'Pb',n:'Lead',z:82,m:207.2,g:14,p:6,c:'metal',ox:[+4,+2],cfg:'[Xe]4f¹⁴5d¹⁰6s²6p²',sh:[2,8,18,32,18,4],ff:['Heavy metal','In car batteries','Toxic to humans']},
+83:{s:'Bi',n:'Bismuth',z:83,m:209.0,g:15,p:6,c:'metal',ox:[+3,+5],cfg:'[Xe]4f¹⁴5d¹⁰6s²6p³',sh:[2,8,18,32,18,5],ff:['Rainbow crystals','In stomach medicine','Low toxicity']},
+84:{s:'Po',n:'Polonium',z:84,m:209,g:16,p:6,c:'metalloid',ox:[+4,+2],cfg:'[Xe]4f¹⁴5d¹⁰6s²6p⁴',sh:[2,8,18,32,18,6],ff:['Highly radioactive','Named after Poland','Discovered by Curie']},
+85:{s:'At',n:'Astatine',z:85,m:210,g:17,p:6,c:'halogen',ox:[-1,+1],cfg:'[Xe]4f¹⁴5d¹⁰6s²6p⁵',sh:[2,8,18,32,18,7],ff:['Rarest natural element','Radioactive','Very unstable']},
+86:{s:'Rn',n:'Radon',z:86,m:222,g:18,p:6,c:'noble',ox:[0],cfg:'[Xe]4f¹⁴5d¹⁰6s²6p⁶',sh:[2,8,18,32,18,8],ff:['Radioactive gas','Uranium decay product','Basement hazard']},
+87:{s:'Fr',n:'Francium',z:87,m:223,g:1,p:7,c:'alkali',ox:[+1],cfg:'[Rn]7s¹',sh:[2,8,18,32,18,8,1],ff:['Most reactive element','Extremely rare','Named after France']},
+88:{s:'Ra',n:'Radium',z:88,m:226,g:2,p:7,c:'alkaline',ox:[+2],cfg:'[Rn]7s²',sh:[2,8,18,32,18,8,2],ff:['Glows in dark','Curie discovered','Highly radioactive']},
+89:{s:'Ac',n:'Actinium',z:89,m:227,g:3,p:7,c:'actinide',ox:[+3],cfg:'[Rn]6d¹7s²',sh:[2,8,18,32,18,9,2],ff:['First actinide','Glows blue','Radioactive']},
+104:{s:'Rf',n:'Rutherfordium',z:104,m:267,g:4,p:7,c:'transition',ox:[+4],cfg:'[Rn]5f¹⁴6d²7s²',sh:[2,8,18,32,32,10,2],ff:['Named after Rutherford','Synthetic','Very unstable']},
+105:{s:'Db',n:'Dubnium',z:105,m:270,g:5,p:7,c:'transition',ox:[+5],cfg:'[Rn]5f¹⁴6d³7s²',sh:[2,8,18,32,32,11,2],ff:['Named after Dubna','Man-made','Seconds half-life']},
+106:{s:'Sg',n:'Seaborgium',z:106,m:271,g:6,p:7,c:'transition',ox:[+6],cfg:'[Rn]5f¹⁴6d⁴7s²',sh:[2,8,18,32,32,12,2],ff:['Named after Seaborg','Synthetic element','Extremely rare']},
+107:{s:'Bh',n:'Bohrium',z:107,m:272,g:7,p:7,c:'transition',ox:[+7],cfg:'[Rn]5f¹⁴6d⁵7s²',sh:[2,8,18,32,32,13,2],ff:['Named after Bohr','Few atoms made','Very radioactive']},
+108:{s:'Hs',n:'Hassium',z:108,m:277,g:8,p:7,c:'transition',ox:[+8],cfg:'[Rn]5f¹⁴6d⁶7s²',sh:[2,8,18,32,32,14,2],ff:['Named after Hesse','Synthetic','Millisecond existence']},
+109:{s:'Mt',n:'Meitnerium',z:109,m:276,g:9,p:7,c:'transition',ox:[+9],cfg:'[Rn]5f¹⁴6d⁷7s²',sh:[2,8,18,32,32,15,2],ff:['Named after Meitner','Very unstable','Man-made']},
+110:{s:'Ds',n:'Darmstadtium',z:110,m:281,g:10,p:7,c:'transition',ox:[+10],cfg:'[Rn]5f¹⁴6d⁸7s²',sh:[2,8,18,32,32,16,2],ff:['Named after Darmstadt','Seconds half-life','Predicted properties']},
+111:{s:'Rg',n:'Roentgenium',z:111,m:280,g:11,p:7,c:'transition',ox:[+11],cfg:'[Rn]5f¹⁴6d⁹7s²',sh:[2,8,18,32,32,17,2],ff:['Named after Roentgen','Predicted noble metal','Very short-lived']},
+112:{s:'Cn',n:'Copernicium',z:112,m:285,g:12,p:7,c:'transition',ox:[+12],cfg:'[Rn]5f¹⁴6d¹⁰7s²',sh:[2,8,18,32,32,18,2],ff:['Named after Copernicus','Predicted liquid','Extremely unstable']},
+113:{s:'Nh',n:'Nihonium',z:113,m:284,g:13,p:7,c:'metal',ox:[+3],cfg:'[Rn]5f¹⁴6d¹⁰7s²7p¹',sh:[2,8,18,32,32,18,3],ff:['Named after Japan','First Asian element','Synthetic']},
+114:{s:'Fl',n:'Flerovium',z:114,m:289,g:14,p:7,c:'metal',ox:[+4],cfg:'[Rn]5f¹⁴6d¹⁰7s²7p²',sh:[2,8,18,32,32,18,4],ff:['Named after Flerov','Predicted gas','Milliseconds half-life']},
+115:{s:'Mc',n:'Moscovium',z:115,m:288,g:15,p:7,c:'metal',ox:[+3],cfg:'[Rn]5f¹⁴6d¹⁰7s²7p³',sh:[2,8,18,32,32,18,5],ff:['Named after Moscow','Superheavy element','Recently named']},
+116:{s:'Lv',n:'Livermorium',z:116,m:293,g:16,p:7,c:'metal',ox:[+2],cfg:'[Rn]5f¹⁴6d¹⁰7s²7p⁴',sh:[2,8,18,32,32,18,6],ff:['Named after Livermore','Predicted semiconductor','Very unstable']},
+117:{s:'Ts',n:'Tennessine',z:117,m:294,g:17,p:7,c:'halogen',ox:[-1,+1],cfg:'[Rn]5f¹⁴6d¹⁰7s²7p⁵',sh:[2,8,18,32,32,18,7],ff:['Named after Tennessee','Predicted metalloid','Second-to-last halogen']},
+118:{s:'Og',n:'Oganesson',z:118,m:294,g:18,p:7,c:'noble',ox:[0],cfg:'[Rn]5f¹⁴6d¹⁰7s²7p⁶',sh:[2,8,18,32,32,18,8],ff:['Named after Oganessian','Heaviest known element','May not be a noble gas']},
+// Lanthanides 58-71
+58:{s:'Ce',n:'Cerium',z:58,m:140.1,g:0,p:6,c:'lanthanide',ox:[+3,+4],cfg:'[Xe]4f¹5d¹6s²',sh:[2,8,18,19,9,2],ff:['Most abundant rare earth','In lighter flints','Self-cleaning ovens']},
+59:{s:'Pr',n:'Praseodymium',z:59,m:140.9,g:0,p:6,c:'lanthanide',ox:[+3],cfg:'[Xe]4f³6s²',sh:[2,8,18,21,8,2],ff:['Yellow-green salts','Arc lights','Welding goggles']},
+60:{s:'Nd',n:'Neodymium',z:60,m:144.2,g:0,p:6,c:'lanthanide',ox:[+3],cfg:'[Xe]4f⁴6s²',sh:[2,8,18,22,8,2],ff:['Super strong magnets','Purple glass','In headphones']},
+61:{s:'Pm',n:'Promethium',z:61,m:145,g:0,p:6,c:'lanthanide',ox:[+3],cfg:'[Xe]4f⁵6s²',sh:[2,8,18,23,8,2],ff:['Radioactive','No stable isotopes','Glows in dark']},
+62:{s:'Sm',n:'Samarium',z:62,m:150.4,g:0,p:6,c:'lanthanide',ox:[+3,+2],cfg:'[Xe]4f⁶6s²',sh:[2,8,18,24,8,2],ff:['Strong magnets','Named after mineral','Cancer treatment']},
+63:{s:'Eu',n:'Europium',z:63,m:152.0,g:0,p:6,c:'lanthanide',ox:[+3,+2],cfg:'[Xe]4f⁷6s²',sh:[2,8,18,25,8,2],ff:['Red phosphor in TVs','Euro banknote security','Most reactive rare earth']},
+64:{s:'Gd',n:'Gadolinium',z:64,m:157.3,g:0,p:6,c:'lanthanide',ox:[+3],cfg:'[Xe]4f⁷5d¹6s²',sh:[2,8,18,25,9,2],ff:['MRI contrast agent','Highly magnetic','Named after Gadolin']},
+65:{s:'Tb',n:'Terbium',z:65,m:158.9,g:0,p:6,c:'lanthanide',ox:[+3],cfg:'[Xe]4f⁹6s²',sh:[2,8,18,27,8,2],ff:['Green phosphors','Magneto-optic devices','Named after Ytterby']},
+66:{s:'Dy',n:'Dysprosium',z:66,m:162.5,g:0,p:6,c:'lanthanide',ox:[+3],cfg:'[Xe]4f¹⁰6s²',sh:[2,8,18,28,8,2],ff:['Hard to isolate','In lasers','Magnetic materials']},
+67:{s:'Ho',n:'Holmium',z:67,m:164.9,g:0,p:6,c:'lanthanide',ox:[+3],cfg:'[Xe]4f¹¹6s²',sh:[2,8,18,29,8,2],ff:['Strongest magnetic field','Yellow color','Laser applications']},
+68:{s:'Er',n:'Erbium',z:68,m:167.3,g:0,p:6,c:'lanthanide',ox:[+3],cfg:'[Xe]4f¹²6s²',sh:[2,8,18,30,8,2],ff:['Pink salts','Fiber optic amplifiers','Laser medicine']},
+69:{s:'Tm',n:'Thulium',z:69,m:168.9,g:0,p:6,c:'lanthanide',ox:[+3],cfg:'[Xe]4f¹³6s²',sh:[2,8,18,31,8,2],ff:['Rarest stable rare earth','Portable X-rays','Green lasers']},
+70:{s:'Yb',n:'Ytterbium',z:70,m:173.0,g:0,p:6,c:'lanthanide',ox:[+3,+2],cfg:'[Xe]4f¹⁴6s²',sh:[2,8,18,32,8,2],ff:['Atomic clocks','Stress gauges','Named after Ytterby']},
+71:{s:'Lu',n:'Lutetium',z:71,m:175.0,g:3,p:6,c:'lanthanide',ox:[+3],cfg:'[Xe]4f¹⁴5d¹6s²',sh:[2,8,18,32,9,2],ff:['Hardest rare earth','Most expensive rare earth','PET scan detectors']},
+// Actinides 90-103
+90:{s:'Th',n:'Thorium',z:90,m:232.0,g:0,p:7,c:'actinide',ox:[+4],cfg:'[Rn]6d²7s²',sh:[2,8,18,32,18,10,2],ff:['Nuclear fuel potential','Named after Thor','In gas mantles']},
+91:{s:'Pa',n:'Protactinium',z:91,m:231.0,g:0,p:7,c:'actinide',ox:[+5],cfg:'[Rn]5f²6d¹7s²',sh:[2,8,18,32,20,9,2],ff:['Toxic and radioactive','Rare element','Silver-gray metal']},
+92:{s:'U',n:'Uranium',z:92,m:238.0,g:0,p:7,c:'actinide',ox:[+6,+4,+3],cfg:'[Rn]5f³6d¹7s²',sh:[2,8,18,32,21,9,2],ff:['Nuclear fuel','Heaviest natural element','Green glass colorant']},
+93:{s:'Np',n:'Neptunium',z:93,m:237,g:0,p:7,c:'actinide',ox:[+5,+4,+3],cfg:'[Rn]5f⁴6d¹7s²',sh:[2,8,18,32,22,9,2],ff:['First transuranium element','Named after Neptune','Radioactive']},
+94:{s:'Pu',n:'Plutonium',z:94,m:244,g:0,p:7,c:'actinide',ox:[+4,+3],cfg:'[Rn]5f⁶7s²',sh:[2,8,18,32,24,8,2],ff:['Nuclear fuel/weapons','Named after Pluto','Glows red']},
+95:{s:'Am',n:'Americium',z:95,m:243,g:0,p:7,c:'actinide',ox:[+3],cfg:'[Rn]5f⁷7s²',sh:[2,8,18,32,25,8,2],ff:['In smoke detectors','Named after Americas','Radioactive']},
+96:{s:'Cm',n:'Curium',z:96,m:247,g:0,p:7,c:'actinide',ox:[+3],cfg:'[Rn]5f⁷6d¹7s²',sh:[2,8,18,32,25,9,2],ff:['Named after Curies','Space power source','Glows purple']},
+97:{s:'Bk',n:'Berkelium',z:97,m:247,g:0,p:7,c:'actinide',ox:[+3,+4],cfg:'[Rn]5f⁹7s²',sh:[2,8,18,32,27,8,2],ff:['Named after Berkeley','Synthetic element','Silver-white']},
+98:{s:'Cf',n:'Californium',z:98,m:251,g:0,p:7,c:'actinide',ox:[+3],cfg:'[Rn]5f¹⁰7s²',sh:[2,8,18,32,28,8,2],ff:['Named after California','Neutron source','Very expensive to make']},
+99:{s:'Es',n:'Einsteinium',z:99,m:252,g:0,p:7,c:'actinide',ox:[+3],cfg:'[Rn]5f¹¹7s²',sh:[2,8,18,32,29,8,2],ff:['Named after Einstein','Nuclear bomb debris','Glows blue']},
+100:{s:'Fm',n:'Fermium',z:100,m:257,g:0,p:7,c:'actinide',ox:[+3],cfg:'[Rn]5f¹²7s²',sh:[2,8,18,32,30,8,2],ff:['Named after Fermi','H-bomb discovery','Very unstable']},
+101:{s:'Md',n:'Mendelevium',z:101,m:258,g:0,p:7,c:'actinide',ox:[+3,+2],cfg:'[Rn]5f¹³7s²',sh:[2,8,18,32,31,8,2],ff:['Named after Mendeleev','Made one atom at a time','Radioactive']},
+102:{s:'No',n:'Nobelium',z:102,m:259,g:0,p:7,c:'actinide',ox:[+3,+2],cfg:'[Rn]5f¹⁴7s²',sh:[2,8,18,32,32,8,2],ff:['Named after Nobel','Very short half-life','Synthetic']},
+103:{s:'Lr',n:'Lawrencium',z:103,m:262,g:3,p:7,c:'actinide',ox:[+3],cfg:'[Rn]5f¹⁴7s²7p¹',sh:[2,8,18,32,32,8,3],ff:['Named after Lawrence','Last actinide','Predicted silvery']}
+};
+
+let mode = 'single', sel = [];
+
+const catColor = {
+  alkali:'#f87171',alkaline:'#fb923c',transition:'#facc15',metal:'#93c5fd',
+  metalloid:'#2dd4bf',nonmetal:'#4ade80',halogen:'#c084fc',noble:'#f9a8d4',
+  lanthanide:'#a5b4fc',actinide:'#fda4af'
+};
+
+function setMode(m){
+  mode=m; sel=[];
+  ['single','trend','bond'].forEach(x=>{
+    const btn=document.getElementById('btn-'+x);
+    if(!btn)return;
+    btn.className='btn btn-'+x+(m===x?'':' btn-off');
+  });
+  const hints={single:'Click any element to explore! 🔬',trend:'Select multiple elements to compare trends 📈',bonding:'Select 2 elements to analyze bonding 🔗'};
+  document.getElementById('mode-bar').textContent=hints[m]||'';
+  render();
+}
+function clearSel(){sel=[];render();}
+
+function getEN(el){
+  if(el.c==='noble')return 0;
+  if(el.g===1)return Math.max(0.7,1.0-(el.p-1)*0.1);
+  if(el.g===2)return Math.max(0.9,1.3-(el.p-2)*0.1);
+  if(el.g===13)return Math.max(1.5,1.8-(el.p-2)*0.1);
+  if(el.g===14)return Math.max(1.8,2.5-(el.p-2)*0.15);
+  if(el.g===15)return Math.max(2.0,3.0-(el.p-2)*0.2);
+  if(el.g===16)return Math.max(2.4,3.5-(el.p-2)*0.2);
+  if(el.g===17)return Math.max(2.7,4.0-(el.p-2)*0.2);
+  return 1.5;
+}
+function getTrend(el){
+  const r=200-(el.g||10)*5+(el.p*18);
+  return {
+    atomR:Math.max(r,30),
+    en:getEN(el).toFixed(2),
+    ionR:Math.max(el.ox[0]>0?r*0.7:r*1.3,20).toFixed(0),
+    ie:Math.max(500+(el.g||10)*40-(el.p*90),300)
+  };
+}
+
+function drawBohr(el){
+  const size=180,cx=size/2,cy=size/2;
+  let svg=`<svg width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">`;
+  // nucleus
+  svg+=`<circle cx="${cx}" cy="${cy}" r="14" fill="url(#ng)"/>`;
+  svg+=`<defs><radialGradient id="ng"><stop offset="0%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#f97316"/></radialGradient></defs>`;
+  svg+=`<text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="10" font-weight="bold" fill="white">${el.z}</text>`;
+  const shells=el.sh||[];
+  shells.forEach((count,si)=>{
+    const r=22+(si*24);
+    svg+=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(99,179,237,0.4)" stroke-width="1.5"/>`;
+    for(let i=0;i<count;i++){
+      const a=(i*360/count-90)*(Math.PI/180);
+      const ex=cx+Math.cos(a)*r,ey=cy+Math.sin(a)*r;
+      svg+=`<circle cx="${ex}" cy="${ey}" r="4" fill="#3b82f6"/>`;
+    }
+  });
+  svg+='</svg>';
+  return svg;
+}
+
+function infoSingle(el){
+  const ox=el.ox.map(x=>x>0?`+${x}`:x===0?'0':x).join(', ');
+  return `
+    <div class="hero"><div class="sym-big">${el.s}</div><div class="name-big">${el.n}</div>
+    <span class="tag">⚛️ #${el.z}</span><span class="tag">⚖️ ${el.m}</span>
+    <span class="tag">${el.c}</span></div>
+    <div class="panel"><h3>📊 Properties</h3>
+    <p><strong>Group:</strong> ${el.g||'f-block'} &nbsp; <strong>Period:</strong> ${el.p}</p>
+    <p><strong>Oxidation States:</strong> ${ox}</p>
+    <p><strong>Electron Config:</strong> ${el.cfg}</p></div>
+    <div class="panel"><h3>🌀 Bohr Model</h3>${drawBohr(el)}</div>
+    <div class="panel"><h3>⚡ Fun Facts</h3>
+    ${el.ff.map(f=>`<div class="fact">💡 ${f}</div>`).join('')}</div>`;
+}
+
+function infoTrend(els){
+  const sorted=[...els].sort((a,b)=>a.z-b.z);
+  const samePeriod=sorted.every(e=>e.p===sorted[0].p);
+  const sameGroup=sorted.every(e=>e.g&&e.g===sorted[0].g);
+  let rows=sorted.map(e=>{
+    const t=getTrend(e);
+    return `<div class="panel" style="margin-bottom:6px">
+      <h3>${e.s} — ${e.n}</h3>
+      <div class="row-data">
+        <div class="item"><strong>Atomic Radius</strong>${t.atomR} pm</div>
+        <div class="item"><strong>Electronegativity</strong>${t.en}</div>
+        <div class="item"><strong>Ionic Radius</strong>${t.ionR} pm</div>
+        <div class="item"><strong>1st IE</strong>${t.ie} kJ/mol</div>
+      </div></div>`;}).join('');
+  let tip='';
+  if(samePeriod) tip=`<div class="panel"><h3>📈 Across Period ${sorted[0].p}</h3>
+    <p>• Atomic radius <strong>decreases</strong> →</p>
+    <p>• Electronegativity <strong>increases</strong> →</p>
+    <p>• Ionization energy <strong>increases</strong> →</p></div>`;
+  else if(sameGroup) tip=`<div class="panel"><h3>📉 Down Group ${sorted[0].g}</h3>
+    <p>• Atomic radius <strong>increases</strong> ↓</p>
+    <p>• Electronegativity <strong>decreases</strong> ↓</p>
+    <p>• Ionization energy <strong>decreases</strong> ↓</p></div>`;
+  return `<div class="panel" style="background:linear-gradient(135deg,rgba(34,197,94,.25),rgba(16,185,129,.15))">
+    <h2>📈 Trend Analysis</h2><p>${els.length} elements selected</p></div>
+    ${rows}${tip}`;
+}
+
+function infoBond(a,b){
+  if(a.c==='noble'||b.c==='noble'){
+    const noble=a.c==='noble'?a:b;
+    return `<div class="hero bond-ionic"><h2>🔗 Bonding Analysis</h2><p>${a.s} + ${b.s}</p></div>
+    <div class="panel"><h3>⚠️ No Bond Likely</h3>
+    <p><strong>${noble.n}</strong> is a noble gas with a full valence shell.</p>
+    <p>Noble gases are extremely unreactive and do not readily form bonds under normal conditions.</p></div>`;
+  }
+  const en1=getEN(a),en2=getEN(b),delta=Math.abs(en1-en2);
+  let type,cls,bp,mp,tc,ec;
+  if(delta>1.7){type='Ionic Bond';cls='bond-ionic';
+    bp='HIGH — Strong electrostatic forces between ions';
+    mp='HIGH — Ions locked in crystal lattice';
+    tc='Poor as solid; good when melted (mobile ions)';
+    ec='Poor as solid; good when melted or dissolved';}
+  else if(delta>0.4){type='Polar Covalent Bond';cls='bond-polar';
+    bp='MODERATE — Dipole-dipole / possible H-bonding';
+    mp='MODERATE — Intermolecular forces present';
+    tc='Moderate molecular vibrations';
+    ec='Poor — electrons localized in bonds';}
+  else{type='Non-polar Covalent Bond';cls='bond-nonpolar';
+    bp='LOW — Weak London dispersion forces';
+    mp='LOW — Minimal intermolecular forces';
+    tc='Poor — weak intermolecular interactions';
+    ec='None — no free charged particles';}
+  return `<div class="hero ${cls}"><h2>🔗 Bonding Analysis</h2><p>${a.s} + ${b.s}</p></div>
+    <div class="panel"><h3>⚡ Bond Type: ${type}</h3>
+    <p>EN of ${a.s}: <strong>${en1.toFixed(2)}</strong></p>
+    <p>EN of ${b.s}: <strong>${en2.toFixed(2)}</strong></p>
+    <p>ΔEN: <strong>${delta.toFixed(2)}</strong></p>
+    <div style="margin-top:8px;padding:8px;background:rgba(255,255,255,.1);border-radius:8px;font-size:.68rem">
+    ΔEN &gt; 1.7 → Ionic &nbsp;|&nbsp; 0.4–1.7 → Polar Cov. &nbsp;|&nbsp; &lt; 0.4 → Non-polar Cov.</div></div>
+    <div class="panel"><h3>🌡️ Physical Properties</h3>
+    <div class="row-data">
+    <div class="item"><strong>Boiling Point</strong>${bp}</div>
+    <div class="item"><strong>Melting Point</strong>${mp}</div>
+    <div class="item"><strong>Thermal Cond.</strong>${tc}</div>
+    <div class="item"><strong>Electrical Cond.</strong>${ec}</div>
+    </div></div>`;
+}
+
+function infoDefault(){
+  return `<div class="hero"><h2>⚛️ Start Exploring!</h2><p>Click any element to discover its secrets 🔬</p></div>
+    <div class="panel"><h3>Element Categories</h3>
+    <div class="legend-grid">
+    ${Object.entries(catColor).map(([k,v])=>`<div class="legend-item"><div class="legend-dot" style="background:${v}"></div>${k}</div>`).join('')}
+    </div></div>`;
+}
+
+function clickEl(z){
+  const el=E[z]; if(!el)return;
+  if(mode==='single'){
+    sel=sel.length===1&&sel[0].z===z?[]:[el];
+  } else if(mode==='trend'){
+    const i=sel.findIndex(e=>e.z===z);
+    if(i>=0)sel.splice(i,1); else sel.push(el);
+  } else if(mode==='bonding'){
+    const i=sel.findIndex(e=>e.z===z);
+    if(i>=0){sel.splice(i,1);}
+    else if(sel.length<2){sel.push(el);}
+    else{sel=[sel[1],el];}
+  }
+  render();
+}
+
+function render(){
+  // update info panel
+  let html='';
+  if(mode==='single'&&sel.length===1) html=infoSingle(sel[0]);
+  else if(mode==='trend'&&sel.length>1) html=infoTrend(sel);
+  else if(mode==='bonding'&&sel.length===2) html=infoBond(sel[0],sel[1]);
+  else html=infoDefault();
+  document.getElementById('info').innerHTML=html;
+
+  // re-render selected state on tiles
+  document.querySelectorAll('.el').forEach(div=>{
+    const z=+div.dataset.z;
+    if(sel.find(e=>e.z===z)) div.classList.add('selected');
+    else div.classList.remove('selected');
+  });
+}
+
+function buildGrid(){
+  const wrap=document.getElementById('grid-wrap');
+  // group headers
+  let hdr='<div class="pt-grid" style="margin-bottom:2px">';
+  for(let g=1;g<=18;g++) hdr+=`<div class="group-header">${g}</div>`;
+  hdr+='</div>';
+  // main table periods 1-7
+  let grid='<div class="pt-grid">';
+  for(let per=1;per<=7;per++){
+    for(let grp=1;grp<=18;grp++){
+      // Lanthanide/Actinide placeholders
+      if(per===6&&grp===3){
+        const el=E[57]; // La
+        grid+=elTile(el);
+        continue;
+      }
+      if(per===7&&grp===3){
+        const el=E[89]; // Ac
+        grid+=elTile(el);
+        continue;
+      }
+      const el=Object.values(E).find(e=>e.p===per&&e.g===grp&&e.c!=='lanthanide'&&e.c!=='actinide');
+      if(el) grid+=elTile(el);
+      else grid+='<div class="el-empty"></div>';
+    }
+  }
+  grid+='</div>';
+
+  // Lanthanides Ce-Lu (58-71)
+  const lants=Object.values(E).filter(e=>e.c==='lanthanide'&&e.z>=58).sort((a,b)=>a.z-b.z);
+  let frow=`<div class="f-label">Lanthanides (58–71)</div><div class="pt-grid" style="grid-template-columns:repeat(15,1fr)">`;
+  lants.forEach(e=>frow+=elTile(e));
+  frow+='</div>';
+
+  // Actinides Th-Lr (90-103)
+  const acts=Object.values(E).filter(e=>e.c==='actinide'&&e.z>=90).sort((a,b)=>a.z-b.z);
+  let arow=`<div class="f-label" style="margin-top:6px">Actinides (90–103)</div><div class="pt-grid" style="grid-template-columns:repeat(15,1fr)">`;
+  acts.forEach(e=>arow+=elTile(e));
+  arow+='</div>';
+
+  wrap.innerHTML=hdr+grid+frow+arow;
+}
+
+function elTile(el){
+  return `<div class="el cat-${el.c}" data-z="${el.z}" onclick="clickEl(${el.z})">
+    <div class="num">${el.z}</div>
+    <div class="sym">${el.s}</div>
+    <div class="name">${el.n}</div>
+    <div class="mass">${el.m}</div>
+  </div>`;
+}
+
+buildGrid();
+render();
+</script>
+</body>
+</html>
